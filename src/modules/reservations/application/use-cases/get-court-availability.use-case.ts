@@ -59,6 +59,7 @@ export class GetCourtAvailabilityUseCase {
   async execute(
     courtId: number,
     date: string,
+    excludeReservationId?: string,
   ): Promise<CourtAvailabilityOutputDto> {
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(date)) {
@@ -114,6 +115,7 @@ export class GetCourtAvailabilityUseCase {
       date,
     );
     const activeReservations = reservations.filter((r) => {
+      if (r.id === excludeReservationId) return false;
       if (
         ['CANCELLED', 'EXPIRED', 'NO_SHOW', 'REPROGRAMMED'].includes(r.status)
       )

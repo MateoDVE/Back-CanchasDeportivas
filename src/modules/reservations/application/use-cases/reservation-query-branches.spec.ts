@@ -110,6 +110,22 @@ describe('Consultas de reservas: alternativas y datos relacionados', () => {
     } as unknown as IComplexRepository;
   });
   afterEach(() => jest.useRealTimers());
+  it.each(['2025-01-01', '2030-12-31'])('consulta tablero y check-in para %s', async date => {
+    jest.mocked(rr.findByDateRange).mockImplementation(async (start, end) => reservations.filter(r => r.reservationDate >= start && r.reservationDate <= end));
+    reservations = [booking('selected', 'CONFIRMED', 1, 'user', date), booking('other')];
+    const results = await new QuickSearchReservationUseCase(rr, ur, cr, pr).execute('Ana', date);
+    expect(results.map(r => r.id)).toEqual(['selected']);
+    const board = await new GetDailyOperationalBoardUseCase(rr, cr, ur, pr).execute(date);
+    expect(board.date).toBe(date);
+    expect(board.totalReservations).toBe(1);
+  });
+
+  it('el tablero usa el día de Bolivia cerca de medianoche UTC', async () => {
+    jest.setSystemTime(new Date('2026-11-14T02:00:00Z'));
+    const board = await new GetDailyOperationalBoardUseCase(rr, cr, ur, pr).execute();
+    expect(board.date).toBe('2026-11-13');
+  });
+
 
   it.each(['', '   '])(
     'búsqueda vacía %p no consulta persistencia',

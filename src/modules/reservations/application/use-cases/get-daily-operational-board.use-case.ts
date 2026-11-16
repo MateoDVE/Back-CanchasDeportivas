@@ -29,6 +29,9 @@ export interface OperationalCourtReservationSlot {
   advancePaymentAmount: number;
   pendingBalance: number;
   isAuthorized: boolean;
+  canBeRescheduled: boolean;
+  parentReservationId: string | null;
+  reservationDate: string;
 }
 
 export interface OperationalCourtDto {
@@ -68,7 +71,7 @@ export class GetDailyOperationalBoardUseCase {
   ) {}
 
   async execute(date?: string): Promise<DailyOperationalBoardResponse> {
-    const targetDate = date || new Date().toISOString().split('T')[0];
+    const targetDate = date || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
 
     const [allToday, allPending, allCourts, allUsers, allPayments] = await Promise.all([
       this.reservationRepository.findByDateRange(targetDate, targetDate),
@@ -114,6 +117,9 @@ export class GetDailyOperationalBoardUseCase {
 
           return {
             id: r.id,
+            canBeRescheduled: r.status === 'CONFIRMED' && !r.isEntryAuthorized && !r.parentReservationId,
+            parentReservationId: r.parentReservationId ?? null,
+            reservationDate: r.reservationDate,
             startTime: r.startTime,
             endTime: r.endTime,
             status: r.status,

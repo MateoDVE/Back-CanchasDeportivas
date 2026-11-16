@@ -27,6 +27,19 @@ describe('Temporary court blocks', () => {
     expect(result.slots.find(slot => slot.startTime === '20:00')?.isAvailable).toBe(true);
   });
 
+  it('excluye la reserva original al reprogramar pero mantiene incidentes y otras reservas', async () => {
+    const incident = new CourtIncident(1, 8, new Date('2030-01-07T10:30:00-04:00'), new Date('2030-01-07T11:00:00-04:00'), 'Mantenimiento');
+    const repository = { findByCourtAndDate: async () => [
+      { id: 'original', status: 'CONFIRMED', startTime: '10:00', endTime: '11:00' },
+      { id: 'other', status: 'CONFIRMED', startTime: '11:00', endTime: '11:30' },
+    ] } as any;
+    const useCase = new GetCourtAvailabilityUseCase({ findByCourt: async () => [incident] } as any, repository, courts, schedules);
+    const result = await useCase.execute(8, '2030-01-07', 'original');
+    expect(result.slots.find(s => s.startTime === '10:00')?.isAvailable).toBe(true);
+    expect(result.slots.find(s => s.startTime === '10:30')?.status).toBe('BLOCKED');
+    expect(result.slots.find(s => s.startTime === '11:00')?.status).toBe('OCCUPIED');
+  });
+
   it('stores a one-hour immediate incident without disabling the court', async () => {
     const repository = { save: jest.fn(async data => ({ ...data, id: 1 })) } as any;
     const result = await new RegisterIncidentUseCase(repository, courts).execute({ courtId: 8, reason: 'Reparación', durationHours: 1 });
