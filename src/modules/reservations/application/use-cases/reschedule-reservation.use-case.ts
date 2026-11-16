@@ -1,3 +1,12 @@
+import {
+  ICourtIncidentRepository,
+  COURT_INCIDENT_REPOSITORY,
+} from '../../../courts/domain/repositories/court-incident.repository.interface';
+import { overlapsIncident } from '../../../courts/domain/entities/incident-overlap';
+import {
+  IScheduleRepository,
+  SCHEDULE_REPOSITORY,
+} from '../../../schedules/domain/repositories/schedule.repository.interface';
 import { Injectable, Inject } from '@nestjs/common';
 import * as crypto from 'crypto';
 import {
@@ -9,6 +18,7 @@ import {
   COURT_REPOSITORY,
 } from '../../../courts/domain/repositories/court.repository.interface';
 import {
+  ValidationException,
   EntityNotFoundException,
   CourtSlotOccupiedException,
 } from '../../../../common/domain/exceptions/domain.exception';
@@ -36,9 +46,16 @@ export class RescheduleReservationUseCase {
     private readonly reservationRepository: IReservationRepository,
     @Inject(COURT_REPOSITORY)
     private readonly courtRepository: ICourtRepository,
+    @Inject(COURT_INCIDENT_REPOSITORY)
+    private readonly incidents: ICourtIncidentRepository,
+    @Inject(SCHEDULE_REPOSITORY)
+    private readonly schedules: IScheduleRepository,
   ) {}
 
-  async execute(input: RescheduleReservationInput): Promise<Reservation> {
+  async execute(
+    input: RescheduleReservationInput,
+    mode: 'regular' | 'incident' = 'regular',
+  ): Promise<Reservation> {
     const oldReservation = await this.reservationRepository.findById(
       input.reservationId,
     );
@@ -48,7 +65,19 @@ export class RescheduleReservationUseCase {
       );
     }
 
-    const targetCourtId = input.newCourtId || oldReservation.courtId;
+    if (oldReservation.parentReservationId) {
+      throw new ValidationException('Esta reserva ya fue reprogramada. Solo se permite una reprogramación.');
+    }
+
+    if (
+      oldReservation.status !== 'CONFIRMED' ||
+      oldReservation.isEntryAuthorized
+    ) {
+      throw new ValidationException(
+        'Solo se pueden reprogramar reservas confirmadas sin ingreso autorizado.',
+      );
+    }
+    const targetCourtId = input.newCourtId ?? oldReservation.courtId;
     const court = await this.courtRepository.findById(targetCourtId);
     if (!court || !court.isActive) {
       throw new EntityNotFoundException(
@@ -57,6 +86,73 @@ export class RescheduleReservationUseCase {
     }
 
     const timeSlot = new TimeSlot(input.newStartTime, input.newEndTime);
+
+    const date = new Date(`${input.newDate}T00:00:00Z`);
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(input.newDate) ||
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== input.newDate
+    ) {
+      throw new ValidationException('La nueva fecha no es válida.');
+    }
+    if (
+      new Date(`${input.newDate}T${timeSlot.startTime}:00-04:00`).getTime() <=
+      Date.now()
+    ) {
+      throw new ValidationException(
+        'El nuevo horario debe ser futuro (hora de Bolivia).',
+      );
+    }
+    if (
+      targetCourtId === oldReservation.courtId &&
+      input.newDate === oldReservation.reservationDate &&
+      timeSlot.startTime === oldReservation.startTime.slice(0, 5) &&
+      timeSlot.endTime === oldReservation.endTime.slice(0, 5)
+    ) {
+      throw new ValidationException(
+        'Selecciona una fecha, horario o cancha diferente.',
+      );
+    }
+    if (
+      mode === 'incident' &&
+      !overlapsIncident(
+        await this.incidents.findByCourt(oldReservation.courtId),
+        oldReservation.reservationDate,
+        oldReservation.startTime,
+        oldReservation.endTime,
+      )
+    ) {
+      throw new ValidationException(
+        'La reserva original no está afectada por un incidente registrado.',
+      );
+    }
+    if (
+      overlapsIncident(
+        await this.incidents.findByCourt(targetCourtId),
+        input.newDate,
+        timeSlot.startTime,
+        timeSlot.endTime,
+      )
+    ) {
+      throw new CourtSlotOccupiedException(
+        'El nuevo horario coincide con un mantenimiento o incidente.',
+      );
+    }
+    const day = date.getUTCDay() || 7;
+    let schedule =
+      (await this.schedules.findByCourtAndDate(targetCourtId, input.newDate)) ??
+      (await this.schedules.findByCourtAndDay(targetCourtId, day));
+    if (!schedule && day === 7)
+      schedule = await this.schedules.findByCourtAndDay(targetCourtId, 0);
+    if (
+      !schedule ||
+      timeSlot.startTime < schedule.openTime.slice(0, 5) ||
+      timeSlot.endTime > schedule.closeTime.slice(0, 5)
+    ) {
+      throw new ValidationException(
+        'El nuevo horario está fuera del horario de atención de la cancha.',
+      );
+    }
 
     // Verificar colisión en el nuevo horario
     const conflicts = await this.reservationRepository.findConflicting(
@@ -73,8 +169,10 @@ export class RescheduleReservationUseCase {
     }
 
     // La sustitución y la imputación de movimientos se confirman en una transacción.
+    const pricePerHour =
+      mode === 'incident' ? oldReservation.pricePerHour : court.pricePerHour;
     const totalPrice = Number(
-      (timeSlot.durationHours * court.pricePerHour).toFixed(2),
+      (timeSlot.durationHours * pricePerHour).toFixed(2),
     );
     const newReservation = new Reservation(
       crypto.randomUUID(),
@@ -83,7 +181,7 @@ export class RescheduleReservationUseCase {
       input.newDate,
       timeSlot.startTime,
       timeSlot.endTime,
-      court.pricePerHour,
+      pricePerHour,
       totalPrice,
       Number((totalPrice * 0.25).toFixed(2)), // Requerido distinto del dinero efectivamente transferido
       'CONFIRMED',
@@ -94,7 +192,7 @@ export class RescheduleReservationUseCase {
       new Date(),
       false,
       false,
-      'MANUAL',
+      oldReservation.origin,
     );
 
     await this.reservationRepository.reschedule(
@@ -102,6 +200,10 @@ export class RescheduleReservationUseCase {
       input.handledBy,
       input.reason,
     );
-    return newReservation;
+    // Leer los pagos realmente transferidos y el saldo confirmado por persistencia.
+    return (
+      (await this.reservationRepository.findById(newReservation.id)) ??
+      newReservation
+    );
   }
 }

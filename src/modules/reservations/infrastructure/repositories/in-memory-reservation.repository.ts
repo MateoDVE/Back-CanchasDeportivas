@@ -54,7 +54,7 @@ export class InMemoryReservationRepository implements IReservationRepository {
         reservation.parentReservationId!,
       )) ?? [];
     const old = this.reservations.get(reservation.parentReservationId!);
-    if (!old || old.status !== 'CONFIRMED')
+    if (!old || old.status !== 'CONFIRMED' || old.parentReservationId)
       throw new ConflictException('Reserva no reprogramable.');
     if (payments.some((p) => p.status === 'PENDING'))
       throw new ConflictException('Existen pagos pendientes.');

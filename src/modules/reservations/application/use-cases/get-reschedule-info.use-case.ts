@@ -45,7 +45,7 @@ export class GetRescheduleInfoUseCase {
       parentReservationId: reservation.parentReservationId || null,
       parentReservationDate: parentDate,
       parentReservationTime: parentTime,
-      canBeRescheduled: ['CONFIRMED', 'PENDING_VALIDATION'].includes(reservation.status),
+      canBeRescheduled: reservation.status === 'CONFIRMED' && !reservation.isEntryAuthorized && !reservation.parentReservationId,
       rescheduleNotice:
         'Las reprogramaciones no son automáticas: deben ser autorizadas por la administración o secretaría para reubicar su turno preservando el anticipo.',
     };

@@ -1,3 +1,6 @@
+import { GetCourtAvailabilityUseCase } from '../../application/use-cases/get-court-availability.use-case';
+import { IReservationRepository, RESERVATION_REPOSITORY } from '../../domain/repositories/reservation.repository.interface';
+import { EntityNotFoundException, ValidationException } from '../../../../common/domain/exceptions/domain.exception';
 import {
   Controller,
   Inject,
@@ -56,6 +59,8 @@ export class SecretaryReservationsController {
     private readonly markNoShowAndReleaseUseCase: MarkNoShowAndReleaseUseCase,
     private readonly cancelReservationUseCase: CancelReservationUseCase,
     private readonly rescheduleReservationUseCase: RescheduleReservationUseCase,
+    private readonly availability: GetCourtAvailabilityUseCase,
+    @Inject(RESERVATION_REPOSITORY) private readonly reservations: IReservationRepository,
   ) {}
 
   /**
@@ -71,6 +76,15 @@ export class SecretaryReservationsController {
       phone,
       email,
     }));
+  }
+
+  @Get('reservations/:id/reschedule-availability')
+  async rescheduleAvailability(@Param('id') id: string, @Query('date') date: string) {
+    const reservation = await this.reservations.findById(id);
+    if (!reservation) throw new EntityNotFoundException('Reserva no encontrada.');
+    if (reservation.parentReservationId) throw new ValidationException('Esta reserva ya fue reprogramada. Solo se permite una reprogramación.');
+    if (reservation.status !== 'CONFIRMED' || reservation.isEntryAuthorized) throw new ValidationException('Solo se pueden reprogramar reservas confirmadas sin ingreso autorizado.');
+    return this.availability.execute(reservation.courtId, date, id);
   }
 
   @Get('operational-board')
@@ -118,8 +132,8 @@ export class SecretaryReservationsController {
    * @reference HU-SEC-13 Verificar reserva al ingreso (Búsqueda rápida por CI / ID)
    */
   @Get('checkin/search')
-  async quickSearch(@Query('q') q: string) {
-    return this.quickSearchReservationUseCase.execute(q);
+  async quickSearch(@Query('q') q: string, @Query('date') date?: string) {
+    return this.quickSearchReservationUseCase.execute(q, date);
   }
 
   /**
