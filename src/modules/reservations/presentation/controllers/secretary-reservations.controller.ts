@@ -87,9 +87,21 @@ export class SecretaryReservationsController {
     return this.availability.execute(reservation.courtId, date, id);
   }
 
+  private validateDateRange(start?: string, end?: string): void {
+    if (end === undefined) return;
+    for (const value of [start, end]) {
+      if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          new Date(value + 'T00:00:00Z').toJSON()?.slice(0, 10) !== value) {
+        throw new ValidationException('Selecciona una fecha de inicio y una fecha de fin válidas.');
+      }
+    }
+    if (end < start!) throw new ValidationException('La fecha de fin debe ser igual o posterior al inicio.');
+  }
+
   @Get('operational-board')
-  async getOperationalBoard(@Query('date') date?: string) {
-    return this.getDailyOperationalBoardUseCase.execute(date);
+  async getOperationalBoard(@Query('date') date?: string, @Query('endDate') endDate?: string) {
+    this.validateDateRange(date, endDate);
+    return this.getDailyOperationalBoardUseCase.execute(date, endDate);
   }
 
   /**
@@ -132,8 +144,9 @@ export class SecretaryReservationsController {
    * @reference HU-SEC-13 Verificar reserva al ingreso (Búsqueda rápida por CI / ID)
    */
   @Get('checkin/search')
-  async quickSearch(@Query('q') q: string, @Query('date') date?: string) {
-    return this.quickSearchReservationUseCase.execute(q, date);
+  async quickSearch(@Query('q') q: string, @Query('date') date?: string, @Query('endDate') endDate?: string) {
+    this.validateDateRange(date, endDate);
+    return this.quickSearchReservationUseCase.execute(q, date, endDate);
   }
 
   /**

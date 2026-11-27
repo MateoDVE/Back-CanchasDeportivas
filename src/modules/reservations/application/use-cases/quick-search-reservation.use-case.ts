@@ -55,14 +55,14 @@ export class QuickSearchReservationUseCase {
     private readonly paymentRepository: IPaymentRepository,
   ) {}
 
-  async execute(query: string, date?: string): Promise<QuickSearchResultDto[]> {
+  async execute(query: string, date?: string, endDate?: string): Promise<QuickSearchResultDto[]> {
     const q = (query || '').trim().toLowerCase();
     if (!q) return [];
 
     const [allUsers, allCourts, allReservations, allPayments] = await Promise.all([
       this.userRepository.findAll(),
       this.courtRepository.findAll(),
-      date ? this.reservationRepository.findByDateRange(date, date) : this.reservationRepository.findAll(),
+      date ? this.reservationRepository.findByDateRange(date, endDate ?? date) : this.reservationRepository.findAll(),
       this.paymentRepository.findAll(),
     ]);
 

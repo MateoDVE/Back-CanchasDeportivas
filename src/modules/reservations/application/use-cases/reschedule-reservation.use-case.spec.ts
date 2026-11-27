@@ -135,6 +135,13 @@ describe('Reprogramación de reservas', () => {
       ).toBe(false);
     },
   );
+  it.each(['12:30', '13:30'])('rechaza una duración distinta si termina a las %s', async newEndTime => {
+    for (const mode of ['regular', 'incident'] as const) {
+      await expect(useCase.execute({ ...input, newEndTime }, mode)).rejects.toThrow('duración original');
+    }
+    expect((await reservations.findById('original'))!.status).toBe('CONFIRMED');
+  });
+
   it('rechaza una reserva con ingreso autorizado', async () => {
     (await reservations.findById('original'))!.isEntryAuthorized = true;
     await expect(useCase.execute(input)).rejects.toThrow('ingreso');

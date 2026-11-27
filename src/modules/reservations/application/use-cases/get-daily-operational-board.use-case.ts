@@ -70,11 +70,11 @@ export class GetDailyOperationalBoardUseCase {
     private readonly paymentRepository: IPaymentRepository,
   ) {}
 
-  async execute(date?: string): Promise<DailyOperationalBoardResponse> {
+  async execute(date?: string, endDate?: string): Promise<DailyOperationalBoardResponse> {
     const targetDate = date || new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(new Date());
 
     const [allToday, allPending, allCourts, allUsers, allPayments] = await Promise.all([
-      this.reservationRepository.findByDateRange(targetDate, targetDate),
+      this.reservationRepository.findByDateRange(targetDate, endDate ?? targetDate),
       this.reservationRepository.findPendingValidation(),
       this.courtRepository.findAll(),
       this.userRepository.findAll(),
@@ -101,7 +101,7 @@ export class GetDailyOperationalBoardUseCase {
     const courts: OperationalCourtDto[] = allCourts.map((court) => {
       const courtReservations = allToday
         .filter((r) => r.courtId === court.id)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+        .sort((a, b) => a.reservationDate.localeCompare(b.reservationDate) || a.startTime.localeCompare(b.startTime));
 
       const mappedSlots: OperationalCourtReservationSlot[] = courtReservations.map(
         (r) => {
@@ -148,7 +148,7 @@ export class GetDailyOperationalBoardUseCase {
       totalReservations: allToday.length,
       confirmedCount: confirmedToday.length,
       pendingValidationCount:
-        pendingValidationToday.length > 0
+        endDate || pendingValidationToday.length > 0
           ? pendingValidationToday.length
           : allPending.length,
       completedCount: completedToday.length,

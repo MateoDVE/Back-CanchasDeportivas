@@ -87,6 +87,11 @@ export class RescheduleReservationUseCase {
 
     const timeSlot = new TimeSlot(input.newStartTime, input.newEndTime);
 
+    const originalSlot = new TimeSlot(oldReservation.startTime.slice(0, 5), oldReservation.endTime.slice(0, 5));
+    if (timeSlot.durationHours !== originalSlot.durationHours) {
+      throw new ValidationException('La reprogramación debe conservar la duración original.');
+    }
+
     const date = new Date(`${input.newDate}T00:00:00Z`);
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(input.newDate) ||

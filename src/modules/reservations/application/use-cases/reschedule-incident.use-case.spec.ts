@@ -41,7 +41,10 @@ describe('RescheduleReservationUseCase', () => {
     pricePerHour: 120,
   } as any;
 
+  afterEach(() => jest.useRealTimers());
+
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-19T12:00:00Z'));
     reservationRepository = {
       findById: jest.fn(),
       findConflicting: jest.fn(),
@@ -66,6 +69,8 @@ describe('RescheduleReservationUseCase', () => {
     useCase = new RescheduleReservationUseCase(
       reservationRepository,
       courtRepository,
+      { findByCourt: async () => [] } as any,
+      { findByCourtAndDate: async () => ({ openTime: '08:00', closeTime: '22:00' }) } as any,
     );
   });
 
@@ -94,7 +99,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe usar la cancha original si no se envía newCourtId', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue(activeCourt);
@@ -122,7 +127,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe usar newCourtId cuando se proporciona', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue({
@@ -155,7 +160,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe lanzar error si la cancha no existe', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue(null);
@@ -180,7 +185,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe lanzar error si la cancha está inactiva', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue({
@@ -203,7 +208,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe lanzar error si existe conflicto de horario', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue(activeCourt);
@@ -243,7 +248,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe reprogramar correctamente', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce({ ...oldReservation, endTime: '12:00' }).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue(activeCourt);
@@ -332,7 +337,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe calcular precio usando la tarifa de la nueva cancha', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce({ ...oldReservation, endTime: '11:30' }).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue({
@@ -369,7 +374,7 @@ describe('RescheduleReservationUseCase', () => {
 
   it('debe pasar reason como undefined si no se proporciona', async () => {
     reservationRepository.findById
-      .mockResolvedValue(oldReservation);
+      .mockResolvedValueOnce(oldReservation).mockResolvedValue(null);
 
     courtRepository.findById
       .mockResolvedValue(activeCourt);

@@ -120,6 +120,17 @@ describe('Consultas de reservas: alternativas y datos relacionados', () => {
     expect(board.totalReservations).toBe(1);
   });
 
+  it('incluye los dos extremos del rango en el tablero y en check-in', async () => {
+    const start = '2030-02-28';
+    const end = '2030-03-01';
+    reservations = [booking('end', 'CONFIRMED', 1, 'user', end), booking('other'), booking('start', 'CONFIRMED', 1, 'user', start)];
+    jest.mocked(rr.findByDateRange).mockImplementation(async (from, to) => reservations.filter(r => r.reservationDate >= from && r.reservationDate <= to));
+    const board = await new GetDailyOperationalBoardUseCase(rr, cr, ur, pr).execute(start, end);
+    expect(board.courts[0].reservations.map(r => r.id)).toEqual(['start', 'end']);
+    const search = await new QuickSearchReservationUseCase(rr, ur, cr, pr).execute('Ana', start, end);
+    expect(search.map(r => r.id).sort()).toEqual(['end', 'start']);
+  });
+
   it('el tablero usa el día de Bolivia cerca de medianoche UTC', async () => {
     jest.setSystemTime(new Date('2026-11-14T02:00:00Z'));
     const board = await new GetDailyOperationalBoardUseCase(rr, cr, ur, pr).execute();
