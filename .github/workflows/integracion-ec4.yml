@@ -1,0 +1,55 @@
+name: Integración EC4
+
+on:
+  push:
+    branches: [main, Dev]
+  pull_request:
+    branches: [main, Dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  escenarios-ec4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: MateoDVE/Front-CanchasDeportivas
+          ref: main
+          path: frontend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: back-canchas-deportivas
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Preparar la API NestJS
+        working-directory: back-canchas-deportivas
+        run: |
+          npm ci
+          npm run build
+      - name: Instalar Playwright y las dependencias de EC4
+        working-directory: frontend
+        run: npm ci
+      - name: Ejecutar escenarios EC4 contra la API local en memoria
+        working-directory: frontend
+        env:
+          E2E_RUN: 'true'
+          EC4_ADMIN_EMAIL: admin@canchas.com
+          EC4_ADMIN_PASSWORD: 'Admin123!'
+          EC4_CLIENTE_EMAIL: cliente@canchas.com
+          EC4_CLIENTE_PASSWORD: 'Cliente123!'
+          EC4_SECRETARIA_EMAIL: secretaria@canchas.com
+          EC4_SECRETARIA_PASSWORD: 'Secre123!'
+        run: npm run test:ec4:local
+      - name: Guardar reporte de Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-ec4
+          path: frontend/ec4/artifacts/html
