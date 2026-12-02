@@ -148,9 +148,9 @@ describe('CreateTemporalReservationUseCase', () => {
         id: 'INC-1',
         courtId: 1,
         startDatetime:
-          new Date('2026-10-19T09:00:00'),
+          new Date('2026-10-19T09:00:00-04:00'),
         endDatetime:
-          new Date('2026-10-19T12:00:00'),
+          new Date('2026-10-19T12:00:00-04:00'),
       } as any,
     ]);
 
