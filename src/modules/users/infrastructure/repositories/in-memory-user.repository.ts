@@ -8,10 +8,14 @@ export class InMemoryUserRepository implements IUserRepository {
   private users: Map<string, User> = new Map();
 
   constructor() {
+    const hashForDemoAccount = (role: string, demoPassword: string) => {
+      const testPassword = process.env.NODE_ENV === 'test' && process.env[`EC4_${role}_PASSWORD`];
+      return bcrypt.hashSync(testPassword || demoPassword, 10);
+    };
     const accounts = [
-      new User('11111111-1111-1111-1111-111111111111', 'Administrador General', 'admin@canchas.com', '70000001', '1234567', bcrypt.hashSync('Admin123!', 10), 'ADMIN', 'ACTIVE'),
-      new User('22222222-2222-2222-2222-222222222222', 'Secretaria de Turno', 'secretaria@canchas.com', '70000002', '7654321', bcrypt.hashSync('Secre123!', 10), 'SECRETARIA', 'ACTIVE'),
-      new User('33333333-3333-3333-3333-333333333333', 'Cliente Demostración', 'cliente@canchas.com', '70000003', '9876543', bcrypt.hashSync('Cliente123!', 10), 'CLIENTE', 'ACTIVE'),
+      new User('11111111-1111-1111-1111-111111111111', 'Administrador General', 'admin@canchas.com', '70000001', '1234567', hashForDemoAccount('ADMIN', 'Admin123!'), 'ADMIN', 'ACTIVE'),
+      new User('22222222-2222-2222-2222-222222222222', 'Secretaria de Turno', 'secretaria@canchas.com', '70000002', '7654321', hashForDemoAccount('SECRETARIA', 'Secre123!'), 'SECRETARIA', 'ACTIVE'),
+      new User('33333333-3333-3333-3333-333333333333', 'Cliente Demostración', 'cliente@canchas.com', '70000003', '9876543', hashForDemoAccount('CLIENTE', 'Cliente123!'), 'CLIENTE', 'ACTIVE'),
     ];
     accounts.forEach(user => this.users.set(user.id, user));
   }
